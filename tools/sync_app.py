@@ -36,9 +36,12 @@ HEADER = r"""# {name} ({locale}) interface catalog for {app}.
 """
 
 CATALOG = re.compile(r"(?:^|/)i18n/[^/]+\.tsv$")
-RESERVED = ("@plural", "@id", "@msg")
+RESERVED = ("@plural", "@id", "@msg", "@msgplural")
 NAME = ("@id", "language.name")
 PLURAL = "@plural"
+MSGPLURAL = "@msgplural"
+# The contexts whose columns list forms: English `one|other`, the translation one per plural form.
+PLURALS = (PLURAL, MSGPLURAL)
 # The migration's locale renames (3b's B4); Taiwan's Traditional Chinese is plain `zh-hant`.
 RENAMES = {"zh": "zh-hans", "zh-cn": "zh-hans", "zh-sg": "zh-hans", "zh-tw": "zh-hant"}
 APP_RENAMES = {("photocraft", "sr"): "sr-latn"}
@@ -83,21 +86,21 @@ def placeholders(text):
 
 
 def template_problem(source):
-    """Why an `@msg` source can never match (the checker's `check_template`), or None."""
+    """Why a message template can never match (the checker's `check_template`), or None."""
     literals = re.split(r"\{[^}]*\}", source)
     if "{" in literals[-1]:
-        return "@msg template has { with no closing }"
+        return "message template has { with no closing }"
     if "" in literals[1:-1]:
-        return "@msg template has two placeholders in a row"
+        return "message template has two placeholders in a row"
     if len(literals) > 1 and not "".join(literals):
-        return "@msg template has no literal text"
+        return "message template has no literal text"
     return None
 
 
-def complete_plural(source, value, forms):
+def complete_plural(context, source, value, forms):
     """A plural row read for writing: English as one|other, the value padded to the locale's forms
-    (3b's B7)."""
-    if "|" not in source:
+    (3b's B7). A message is a sentence, whose English plural can't be guessed."""
+    if "|" not in source and context == PLURAL:
         # ponytail: English plural by adding "s" (CADCraft's `{n} commit`).
         source = f"{source}|{source}s"
     parts = value.split("|")
@@ -119,7 +122,7 @@ def unusable_row(context, source, value):
     return None
 
 
-def plural_problem(source, value, forms):
+def plural_problem(context, source, value, forms):
     """Why a completed plural row can't be a plain|other pair, or None."""
     english, parts = source.split("|"), value.split("|")
     if len(english) != 2 or not all(english) or placeholders(english[0]) != placeholders(english[1]):
@@ -128,6 +131,10 @@ def plural_problem(source, value, forms):
         return f"{len(parts)} plural forms, the locale has {forms}"
     if any(placeholders(p) != placeholders(english[1]) for p in parts):
         return "placeholders differ"
+    if context == MSGPLURAL:
+        if "n" not in placeholders(english[1]):
+            return "no {n}, the count that chooses the form"
+        return next(filter(None, map(template_problem, english)), None)
     return None
 
 
@@ -146,12 +153,12 @@ def fix(key, value, forms):
     """The row as craft-i18n holds it, after the migration's format fixes; or (None, problem) for
     a row the checker would reject."""
     context, source, value = escape(key[0]), escape(key[1]), escape(value)
-    if context == PLURAL:
-        source, value = complete_plural(source, value, forms)
+    if context in PLURALS:
+        source, value = complete_plural(context, source, value, forms)
     if (problem := unusable_row(context, source, value)):
         return None, problem
-    if context == PLURAL:
-        if problem := plural_problem(source, value, forms):
+    if context in PLURALS:
+        if problem := plural_problem(context, source, value, forms):
             return None, problem
     elif context != "@id" and (problem := text_problem(context, source, value)):
         return None, problem
@@ -240,7 +247,7 @@ class Tree:
         d = self.dir / locale
         files = sorted(p.stem for p in d.glob("*.tsv")) if d.is_dir() else []
         counts = Counter(v.count("|") + 1 for f in files for (c, _), v in self.rows(locale, f).items()
-                         if c == PLURAL)
+                         if c in PLURALS)
         return counts.most_common(1)[0][0] if counts else self.forms(base_language(locale))
 
     def display_name(self):
@@ -383,7 +390,7 @@ def keep_english(tree, new, keys):
     """Where the app translates a shared string differently in most locales both have, the locales
     it leaves the string untranslated in keep English, not another app's meaning (3b)."""
     for key in sorted(keys):
-        if key[0] in (PLURAL, "@id"):
+        if key[0] in (*PLURALS, "@id"):
             continue
         both = [l for l, rows in new.items() if key in rows and key in tree.rows(l, "common")]
         if sum(new[l][key] != tree.rows(l, "common")[key] for l in both) * 2 <= len(both):

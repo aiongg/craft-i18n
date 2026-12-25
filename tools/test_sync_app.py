@@ -245,6 +245,18 @@ class Sync(unittest.TestCase):
         self.assertEqual([k for k in self.rows("fr") if k[0] == "@msg"], [("@msg", "Saved {n} files")])
         self.assertIn("two placeholders in a row", out)
 
+    def test_counted_messages_are_carried_over_or_reported(self):
+        good = ("@msgplural", "Saved {n} file|Saved {n} files", "{n} fichier enregistré|{n} fichiers enregistrés")
+        self.write_app({"fr.tsv": tsv(good, ("@msgplural", "Lost {n} file", "{n} fichier perdu|{n} fichiers perdus"),
+                                      ("@msgplural", "a file|files", "un fichier|des fichiers"),
+                                      ("@msgplural", "{n}{x} a|{n}{x} b", "{n}{x} c|{n}{x} d"))})
+        self.commit()
+        code, out = self.run_sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual({k: v for k, v in self.rows("fr").items() if k[0] == "@msgplural"}, {good[:2]: good[2]})
+        for problem in ("plural source is not one|other", "no {n}", "two placeholders in a row"):
+            self.assertIn(problem, out)
+
     def test_check_lists_mismatches(self):
         (self.root / "locales/fr/demo.tsv").write_text(
             header("Français", "fr", "Demo") + "\n", encoding="utf-8")
