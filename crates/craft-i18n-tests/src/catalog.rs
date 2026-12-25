@@ -101,8 +101,9 @@ fn parse_row(line: usize, text: &str, forms: usize) -> Result<Row, String> {
     Ok(row)
 }
 
-/// An `@msg` source text (or English form of an `@msgplural` row) with `{` is a template whose placeholders match any text. The apps skip
-/// a template that can never match, so the string would silently stay English. Rules:
+/// An `@msg` source text (or English form of an `@msgplural` row) with `{` is a template whose
+/// placeholders match any text. The apps skip a template that can never match, so the string would
+/// silently stay English. Rules:
 /// - `{` with no closing `}` (craft-launcher's `Template::new`, vectorcraft's `Template::parse`);
 /// - two placeholders in a row, as where one ends and the next begins is unknowable (same two);
 /// - no literal text, `{x}` alone, which would match every message (vectorcraft's

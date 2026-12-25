@@ -58,9 +58,9 @@ Russian, 6 for Arabic. A language CLDR has no plural rules for (Klingon, `tlh`) 
 ```
 
 An `@msgplural` row does the same for a finished message. The app has only the English text, so it
-finds the row by matching either English form, and `{n}`, which matches only a whole number, chooses
-the translated form. Both rule sets apply: those of `@plural`, and each English form must be a
-template as for `@msg`. The row needs `{n}`.
+finds the row by matching either English form, and `{n}`, which matches only a whole number
+written without grouping, chooses the translated form. Both rule sets apply: those of `@plural`, and
+each English form must be a template as for `@msg`. The row needs `{n}`.
 
 ```
 @msgplural	cannot delete {n} page of {file}|cannot delete {n} pages of {file}	impossible de supprimer {n} page de {file}|impossible de supprimer {n} pages de {file}
@@ -114,11 +114,12 @@ Every catalog starts with this header (CI requires the `# Clean room:` line):
 ```
 # <Language> (<locale>) interface catalog for <every Crafting App | AppName>.
 # Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
-#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
-#            word is a label that tells apart two meanings of the same English.
+#   context  usually empty. `@plural`, `@id`, `@msg` and `@msgplural` mean something to the
+#            apps; any other word is a label that tells apart two meanings of the same English.
 #   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
 #            order), and a trailing "…" in one needs one in the other.
 #   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#            @msgplural too, for a message.
 #   Lines starting with # and blank lines are ignored. A missing entry shows in English.
 #
 # Clean room: every entry was written from the plain meaning of the English text in ordinary

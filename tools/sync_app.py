@@ -23,11 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 HEADER = r"""# {name} ({locale}) interface catalog for {app}.
 # Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
-#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
-#            word is a label that tells apart two meanings of the same English.
+#   context  usually empty. `@plural`, `@id`, `@msg` and `@msgplural` mean something to the
+#            apps; any other word is a label that tells apart two meanings of the same English.
 #   escapes  \n  \t  \\  inside a column. `{{name}}` placeholders must appear in both columns (in any
 #            order), and a trailing "…" in one needs one in the other.
 #   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#            @msgplural too, for a message.
 #   Lines starting with # and blank lines are ignored. A missing entry shows in English.
 #
 # Clean room: every entry was written from the plain meaning of the English text in ordinary
@@ -132,7 +133,8 @@ def plural_problem(context, source, value, forms):
     if any(placeholders(p) != placeholders(english[1]) for p in parts):
         return "placeholders differ"
     if context == MSGPLURAL:
-        if "n" not in placeholders(english[1]):
+        # Names read as the checker reads them: `{{n}}` is no count.
+        if "n" not in re.findall(r"\{([^}]*)\}", english[1]):
             return "no {n}, the count that chooses the form"
         return next(filter(None, map(template_problem, english)), None)
     return None
@@ -337,7 +339,9 @@ def sync_locale(tree, locale, was, now, touched, notes):
         rows.pop(key, None)
         touched.add(key)
     for key, value in now.items():
-        if was.get(key) != value:
+        # Syncs before the format had `@msgplural` left its rows out: one that is nowhere comes in now.
+        left_out = key[0] == MSGPLURAL and tree.resolve(locale, key)[0] is None
+        if was.get(key) != value or left_out:
             touched.add(key)
             rows.pop(key, None)
             if tree.resolve(locale, key)[0] != value:

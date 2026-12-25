@@ -249,6 +249,7 @@ class Sync(unittest.TestCase):
         good = ("@msgplural", "Saved {n} file|Saved {n} files", "{n} fichier enregistré|{n} fichiers enregistrés")
         self.write_app({"fr.tsv": tsv(good, ("@msgplural", "Lost {n} file", "{n} fichier perdu|{n} fichiers perdus"),
                                       ("@msgplural", "a file|files", "un fichier|des fichiers"),
+                                      ("@msgplural", "{{n}} a|{{n}} b", "{{n}} c|{{n}} d"),
                                       ("@msgplural", "{n}{x} a|{n}{x} b", "{n}{x} c|{n}{x} d"))})
         self.commit()
         code, out = self.run_sync()
@@ -256,6 +257,16 @@ class Sync(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.rows("fr").items() if k[0] == "@msgplural"}, {good[:2]: good[2]})
         for problem in ("plural source is not one|other", "no {n}", "two placeholders in a row"):
             self.assertIn(problem, out)
+
+    def test_counted_messages_an_earlier_sync_left_out_come_in(self):
+        row = ("@msgplural", "Lost {n} file|Lost {n} files", "{n} fichier perdu|{n} fichiers perdus")
+        self.write_app({"fr.tsv": tsv(("", "Save", "Enregistrer"), ("", "Crop", "Rogner"), row)})
+        self.base = self.commit()
+        self.write_app({"fr.tsv": tsv(("", "Save", "Enregistrer"), ("", "Crop", "Rogner"), row, ("", "New", "Nouveau"))})
+        self.commit()
+        self.run_sync()
+        self.assertEqual(self.rows("fr").get(row[:2]), row[2])
+        self.assertEqual(self.run_sync("--check")[0], 0)
 
     def test_check_lists_mismatches(self):
         (self.root / "locales/fr/demo.tsv").write_text(
