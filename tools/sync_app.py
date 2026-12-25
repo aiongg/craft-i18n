@@ -326,7 +326,7 @@ def read_app(checkout, sha, app, tree, notes):
     return catalogs, language_names(checkout, sha, dirs, app)
 
 
-def sync_locale(tree, locale, was, now, touched, notes):
+def sync_locale(tree, locale, was, now, touched, notes, behind):
     """One locale's catalog follows the app: dropped rows leave, foreign rows follow the app unless
     it has one exactly like another source has already."""
     if now is None:
@@ -339,8 +339,11 @@ def sync_locale(tree, locale, was, now, touched, notes):
         rows.pop(key, None)
         touched.add(key)
     for key, value in now.items():
-        # Syncs before the format had `@msgplural` left its rows out: one that is nowhere comes in now.
-        left_out = key[0] == MSGPLURAL and tree.resolve(locale, key)[0] is None
+        # Syncs before the format had `@msgplural` left its rows out: one the locale lacks comes in now
+        # (also one removed here by hand). On a branch behind the last sync it may be one the app has
+        # dropped since.
+        left_out = (key[0] == MSGPLURAL and not behind and key not in rows
+                    and key not in tree.rows(locale, "common"))
         if was.get(key) != value or left_out:
             touched.add(key)
             rows.pop(key, None)
@@ -376,13 +379,14 @@ def language_names_still_missing(tree, names, new):
     return notes
 
 
-def sync(tree, old, new, names):
-    """Apply the app's changes from `old` to `new` to its catalogs in `tree`. Returns notes."""
+def sync(tree, old, new, names, behind=False):
+    """Apply the app's changes from `old` to `new` to its catalogs in `tree`. `behind`: `new` is a
+    branch from before the last sync. Returns notes."""
     notes = []
     touched = set()
     # Base languages first: a regional row is compared with its base language's synced result.
     for locale in sorted(old.keys() | new.keys(), key=lambda l: (l.count("-"), l)):
-        sync_locale(tree, locale, old.get(locale, {}), new.get(locale), touched, notes)
+        sync_locale(tree, locale, old.get(locale, {}), new.get(locale), touched, notes, behind)
     gone, gone_notes = drop_unused(tree, old, new, tree.app)
     notes += gone_notes
     keep_english(tree, new, touched - gone)
@@ -424,10 +428,11 @@ def write_sync(tree, names, notes, checkout, base, ref, app, new):
     """The non-`--check` half of `sync_app.py`: apply the app's changes from `base` to `ref`, write the
     catalogs, and give back the rows that came out (changed only, for the round trip)."""
     merged = git(checkout, "merge-base", base, ref).strip()
-    if merged != git(checkout, "rev-parse", f"{base}^{{commit}}").strip():
+    behind = merged != git(checkout, "rev-parse", f"{base}^{{commit}}").strip()
+    if behind:
         print(f"{base} is not an ancestor of {ref[:12]}: from their merge base {merged}")
     old, _ = read_app(checkout, merged, app, tree, [])
-    notes += sync(tree, old, new, names)
+    notes += sync(tree, old, new, names, behind)
     written = []
     for locale, file, was, now in tree.write(names):
         if file == "common":
